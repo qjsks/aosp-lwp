@@ -37,6 +37,21 @@ jobs:
           "$SDKMANAGER" "ndk;25.2.9519653" "platforms;android-35" "build-tools;35.0.0"
           printf 'sdk.dir=%s\n' "$SDK_ROOT" > upstream/local.properties
 
+      - name: 换 Maven 镜像（绕开 Maven Central 429 限流）
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          p = 'build.gradle'
+          s = open(p, encoding='utf-8').read()
+          if 'aliyun.com/repository/central' not in s:
+              repl = ("maven { url 'https://maven.aliyun.com/repository/central' }\n        "
+                      "maven { url 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/' }\n        "
+                      "mavenCentral()")
+              s = s.replace('mavenCentral()', repl)
+              open(p, 'w', encoding='utf-8').write(s)
+          print(s)
+          PY
+
       - name: 写 gradle.properties（用仓库内 debug.keystore 自签）
         working-directory: upstream
         run: |
