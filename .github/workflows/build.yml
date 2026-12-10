@@ -67,10 +67,10 @@ jobs:
           echo "--- gradle.properties ---"
           cat gradle.properties
 
-      - name: 构建 5 款经典动态壁纸
+      - name: 构建全套动态壁纸
         working-directory: upstream
         run: |
-          ./gradlew :app:assemblePhasebeam :app:assembleHolospiral :app:assembleNoisefield :app:assembleGalaxy4 :app:assembleGrass --stacktrace
+          ./gradlew :app:assembleRelease --stacktrace
 
       - name: 收集 APK
         run: |
@@ -85,8 +85,8 @@ jobs:
         run: |
           gh release delete lwp-latest --yes --cleanup-tag 2>/dev/null || true
           gh release create lwp-latest out/*.apk \
-            --title "AOSP 经典动态壁纸 $(TZ=Asia/Shanghai date +%F)" \
-            --notes "PhaseBeam(相位光束) / HoloSpiral(全息螺旋) / NoiseField(噪声场) / Galaxy4(星系) / Grass(草丛)。装好后到 设置→壁纸与个性化→动态壁纸 里选用。" \
+            --title "AOSP 经典动态壁纸全集 $(TZ=Asia/Shanghai date +%F)" \
+            --notes "全套经典动态壁纸合集（PhaseBeam/Galaxy4/HoloSpiral/NoiseField/Grass 等，含 MTK/三星合集）。装好后打开 app 浏览预览，到 设置→壁纸与个性化→动态壁纸 里选用。" \
             --target "${{ github.sha }}"
 
       - name: 上传构建产物（备用）
