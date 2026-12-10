@@ -1,0 +1,81 @@
+name: build-aosp-wallpapers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 拉取上游 RE-AOSP 壁纸工程
+        run: |
+          git clone --depth 1 https://github.com/Reborn-Android-Live-Wallpapers/RE-Android-Live-Wallpapers upstream
+          chmod +x upstream/gradlew
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 安装 NDK 与 SDK 组件
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | head -1)"
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "ndk;25.2.9519653" "platforms;android-35" "build-tools;35.0.0"
+          printf 'sdk.dir=%s\n' "$SDK_ROOT" > upstream/local.properties
+
+      - name: 写 gradle.properties（用仓库内 debug.keystore 自签）
+        working-directory: upstream
+        run: |
+          cp ci/gradle.properties gradle.properties
+          cat >> gradle.properties <<'EOF'
+          APP_VERSION_CODE=1
+          APP_VERSION_NAME=1.0
+          RELEASE_STORE_FILE=debug.keystore
+          RELEASE_STORE_PASSWORD=android
+          RELEASE_KEY_ALIAS=androiddebugkey
+          RELEASE_KEY_PASSWORD=android
+          EOF
+          echo "--- gradle.properties ---"
+          cat gradle.properties
+
+      - name: 构建 5 款经典动态壁纸
+        working-directory: upstream
+        run: |
+          ./gradlew :app:assemblePhasebeam :app:assembleHolospiral :app:assembleNoisefield :app:assembleGalaxy4 :app:assembleGrass --stacktrace
+
+      - name: 收集 APK
+        run: |
+          mkdir -p out
+          find upstream/app/build/outputs/apk -name "*.apk" -exec cp {} out/ \;
+          echo "--- APK 产物 ---"
+          ls -la out
+
+      - name: 发布 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete lwp-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create lwp-latest out/*.apk \
+            --title "AOSP 经典动态壁纸 $(TZ=Asia/Shanghai date +%F)" \
+            --notes "PhaseBeam(相位光束) / HoloSpiral(全息螺旋) / NoiseField(噪声场) / Galaxy4(星系) / Grass(草丛)。装好后到 设置→壁纸与个性化→动态壁纸 里选用。" \
+            --target "${{ github.sha }}"
+
+      - name: 上传构建产物（备用）
+        uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: out/*.apk
